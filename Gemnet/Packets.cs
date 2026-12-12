@@ -138,7 +138,7 @@ namespace Gemnet.Packets.Enums
             CHANGE_RESELL = 0xa8,
             SET_RESELL = 0xa6,
             GET_RESELL_PWD_STATE = 0xaa,
-            STONE_CHECK = 0xbe,
+            STONE_CHECK = 0xbe, // GemVer0.9: sent one hour after login (play-time rune reward)
             BUFF_UNUSABLE = 0xc2,
             RUNE_USE_CHECK = 0xc0,
             UNKNOWN_A = 0xc6,
@@ -188,11 +188,11 @@ namespace Gemnet.Packets.Enums
             GIVE_ITEM = 0xc0,
             UNKNOWN_Q = 0xc4,
             UNKNOWN_R = 0xd4,
-            WIN_MEDAL = 0xb6,
+            WIN_MEDAL = 0xb6,           // name from the original capture; not seen from the GemVer0.9 client
             UNKNOWN_T = 0xb0,
             REQUEST_QUESTITEM = 0xca,
             //GRADE_UP = 0x8c,
-            UNKNOWN_W = 0x8e,
+            WIN_MEDAL_TRAINING = 0x8e,  // GemVer0.9: FUNC_Q_WIN_MEDAL, sent when Infinite Training ends
             UNPACK = 0x86,
             UNKNOWN_Y = 0xc4,
             UNKNOWN_Z = 0xc4,

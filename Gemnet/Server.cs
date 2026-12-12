@@ -93,10 +93,18 @@ namespace Gemnet
         private async Task HandleClientConnectionAsync(TcpClient client)
         {
             var remoteEndPoint = ((IPEndPoint)client.Client.RemoteEndPoint).ToString();
-            
+
+            // Kept for the cleanup in the finally block. The stream is the key the player,
+            // room and connection tables are indexed by, and client.GetStream() throws once
+            // the socket has been reset by the client or disposed by an idle disconnect.
+            NetworkStream? cleanupStream = null;
+
             try
             {
                 _logger.LogInformation("Client connecting: {RemoteEndPoint}", remoteEndPoint);
+
+                var stream = client.GetStream();
+                cleanupStream = stream;
 
                 // Try to add connection to connection manager
                 if (!await _connectionManager.TryAddConnectionAsync(client, _settings.UseEncryption ? _settings.RC4Key : null))
@@ -106,7 +114,6 @@ namespace Gemnet
                     return;
                 }
 
-                var stream = client.GetStream();
                 var buffer = new byte[1440]; // MaxBufferSize
                 var connection = _connectionManager.GetConnection(stream);
 
@@ -153,24 +160,47 @@ namespace Gemnet
             }
             finally
             {
+                // Each step runs on its own, so a failure in one cannot leave the player, the
+                // room slot or the connection registered for a client that is gone.
+                if (cleanupStream != null)
+                {
+                    try
+                    {
+                        // A connection that never logged in has no player and no room to leave.
+                        var player = _playerManager.GetPlayerByStream(cleanupStream);
+                        if (player != null)
+                        {
+                            ushort roomId = player.CurrentRoom;
+                            Query.UserUpdateRoom(player, roomId);
+                            _gameManager.LeaveRoom(cleanupStream, roomId);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Error leaving room during cleanup for client {RemoteEndPoint}", remoteEndPoint);
+                    }
+
+                    try
+                    {
+                        _playerManager.TryRemovePlayer(cleanupStream);
+                        _connectionManager.RemoveConnection(cleanupStream);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Error during cleanup for client {RemoteEndPoint}", remoteEndPoint);
+                    }
+                }
+
                 try
                 {
-                    var stream = client.GetStream();
-                    var player = _playerManager.GetPlayerByStream(stream);
-
-                    Query.UserUpdateRoom(player, player?.CurrentRoom ?? 0);
-
-                    _gameManager.LeaveRoom(stream, player?.CurrentRoom ?? 0);
-                    _playerManager.TryRemovePlayer(stream);
-
-                    _connectionManager.RemoveConnection(stream);
                     client.Close();
-                    _logger.LogInformation("Client {RemoteEndPoint} cleanup completed", remoteEndPoint);
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Error during cleanup for client {RemoteEndPoint}", remoteEndPoint);
+                    _logger.LogError(ex, "Error closing socket for client {RemoteEndPoint}", remoteEndPoint);
                 }
+
+                _logger.LogInformation("Client {RemoteEndPoint} cleanup completed", remoteEndPoint);
             }
         }
 

@@ -257,6 +257,12 @@ namespace Gemnet.PacketProcessors
 
             var room = _gameManager.GetRoom(RoomID);
 
+            if (player == null || room == null)
+            {
+                Console.WriteLine($"UserUpdateRoom: player or room null (RoomID={RoomID}) - nothing to update.");
+                return;
+            }
+
             response.PlayerWhoLeft = player.UserIGN;
 
             if (player.SlotID == room.RMSlotID)
@@ -296,9 +302,12 @@ namespace Gemnet.PacketProcessors
             byte[] someDataOriginal = { 0xb8, 0xfd, 0x7f, 0x02, 0xd8, 0x8c, 0x0d, 0x01 };
             byte[] someDataTest = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
 
-            if (request.ChannelID == 10 || request.ChannelID == 1)
+            // Always respond to GET_ROOM so the client's lobby never hangs waiting
+            // for a reply. Previously only ChannelID 1 or 10 ("FREE") got a response;
+            // any other channel the lobby queried was silently dropped, leaving the
+            // client waiting and then disconnecting (the "crash" seen in the lobby).
+            Console.WriteLine($"[CHANNEL] GetRoomList ChannelID={request.ChannelID}");
             {
-                Console.WriteLine($"[CHANNEL] FREE");
                 GetRoomListRes response = new GetRoomListRes();
 
                 response.Type = type;
