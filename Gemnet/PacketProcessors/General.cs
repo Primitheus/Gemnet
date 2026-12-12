@@ -262,6 +262,60 @@ namespace Gemnet.PacketProcessors
 
         }
 
+        public static void StoneCheck(ushort type, ushort action, byte[] body, NetworkStream stream)
+        {
+            action++;
+
+            // GemVer0.9 sends GENERAL/0xBE one hour after login, when the client announces the
+            // play-time rune reward (seen once: login 14:14, request 15:14:49), and blocks on
+            // the reply. Left unanswered, the client sat on its query timeout, stopped sending
+            // keepalives, and the idle monitor dropped the connection 30 minutes later.
+            // Observed request payload: two int32, 2 and 1.
+            //
+            // The real reply format is not known (no capture of the original server's reply).
+            // The other rune stone replies in this codebase are int32 pairs (0xBB: 19, 1), so
+            // the reply is the request payload echoed back, zero-padded to 16 bytes. Nothing is
+            // stored server-side.
+            const int ReplyPayloadSize = 16;
+
+            // Request payload = everything after the 6-byte header, bounded by the Size field
+            // so bytes of a following packet in the same read are never echoed.
+            byte[] payload = Array.Empty<byte>();
+            if (body.Length >= 6)
+            {
+                int declaredTotal = (body[2] << 8) | body[3]; // Size = total packet length
+                int payloadLen = declaredTotal - 6;
+                if (payloadLen < 0 || payloadLen > body.Length - 6)
+                    payloadLen = body.Length - 6;             // fall back to what actually arrived
+                payload = new byte[payloadLen];
+                if (payloadLen > 0)
+                    Buffer.BlockCopy(body, 6, payload, 0, payloadLen);
+            }
+
+            Console.WriteLine($"StoneCheck request payload ({payload.Length}B): {BitConverter.ToString(payload)}");
+
+            if (payload.Length < ReplyPayloadSize)
+            {
+                byte[] padded = new byte[ReplyPayloadSize];
+                Buffer.BlockCopy(payload, 0, padded, 0, payload.Length);
+                payload = padded;
+            }
+
+            ushort size = (ushort)(6 + payload.Length);
+            byte[] data = new byte[size];
+            data[0] = (byte)(type >> 8);     // Type  (big-endian)
+            data[1] = (byte)(type & 0xFF);
+            data[2] = (byte)(size >> 8);     // Size  (big-endian) = total packet length
+            data[3] = (byte)(size & 0xFF);
+            data[4] = (byte)(action & 0xFF); // Action (little-endian)
+            data[5] = (byte)(action >> 8);
+            Buffer.BlockCopy(payload, 0, data, 6, payload.Length);
+
+            Console.WriteLine($"StoneCheck response ({size}B): {BitConverter.ToString(data)}");
+
+            _ = ServerHolder.ServerInstance.SendPacket(data, stream);
+        }
+
         public static void Unknown7(ushort type, ushort action, NetworkStream stream)
         {
             action++;

@@ -53,7 +53,9 @@ namespace Gemnet.Network.Packets
         public override byte[] Serialize()
         {
 
-            Size = (ushort)(12);
+            // Header (6) + EnchantGemID (4) + StatMod (4). This was 12, which made the StatMod
+            // copy below throw and left the client's enchant request unanswered.
+            Size = (ushort)(14);
             byte[] buffer = new byte[Size];
             int offset = 0;
 

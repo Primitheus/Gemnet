@@ -9,12 +9,21 @@ namespace Gemnet.Persistence
         public static string ConnectionString { get; set; }
 
         private IDbConnection m_connection;
+        private readonly string m_connStr;
         public Database(string connectionString = "")
         {
             if (ConnectionString != null && connectionString == string.Empty)
                 connectionString = ConnectionString;
 
+            this.m_connStr = connectionString;
             this.m_connection = new MySqlConnection(connectionString);
+        }
+
+        private MySqlConnection OpenNew()
+        {
+            var c = new MySqlConnection(this.m_connStr);
+            c.Open();
+            return c;
         }
 
         public void Connect()
@@ -32,47 +41,39 @@ namespace Gemnet.Persistence
 
         public IEnumerable<T> Select<T>(string filter, object? param)
         {
-            if (!this.IsConnected())
-                this.Connect();
-
-            return this.m_connection.Query<T>(filter, param).ToList();
+            using var conn = OpenNew();
+            return conn.Query<T>(filter, param).ToList();
         }
 
         public int Update<T>(string filter, object? param)
         {
-            if (!this.IsConnected())
-                this.Connect();
-
-            return this.m_connection.Execute(filter, param);
+            using var conn = OpenNew();
+            return conn.Execute(filter, param);
         }
 
         public T Scalar<T>(string filter, object? param)
         {
-            if (!this.IsConnected())
-                this.Connect();
-
-            return (T)this.m_connection.ExecuteScalar(filter, param);
+            using var conn = OpenNew();
+            return (T)conn.ExecuteScalar(filter, param);
         }
 
         public T SelectFirst<T>(string filter, object? param)
         {
-            if (!this.IsConnected())
-                this.Connect();
-
             try
             {
-                return (T)this.m_connection.QuerySingle<T>(filter, param);
-            } catch {
+                using var conn = OpenNew();
+                return conn.QueryFirstOrDefault<T>(filter, param);
+            }
+            catch
+            {
                 return default(T);
             }
         }
 
         public int Execute(string filter, object? param)
         {
-            if (!this.IsConnected())
-                this.Connect();
-
-            return this.m_connection.Execute(filter, param);
+            using var conn = OpenNew();
+            return conn.Execute(filter, param);
         }
     }
 }

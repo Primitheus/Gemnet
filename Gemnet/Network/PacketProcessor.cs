@@ -271,9 +271,11 @@ namespace Gemnet.Network
                 case ActionGeneral.GEM_UNKNOWN_3:
                     General.GemUnknown3((ushort)HeaderType.GENERAL, action, packetBody, stream);
                     break;
+                case ActionGeneral.STONE_CHECK:
+                    General.StoneCheck((ushort)HeaderType.GENERAL, action, packetBody, stream);
+                    break;
                 default:
-                    _logger.LogWarning($"Unknown GENERAL action: {action:X4}");
-                    Util.GenericFail((ushort)HeaderType.GENERAL, action, stream);
+                    _logger.LogWarning($"Unknown GENERAL action: {action:X4} (ignored, no fail sent)");
                     break;
             }
         }
@@ -289,8 +291,7 @@ namespace Gemnet.Network
                     GameGuard.SendGameGuard((ushort)HeaderType.GAMEGUARD, action, stream);
                     break;
                 default:
-                    _logger.LogWarning($"Unknown GAMEGUARD action: {action:X4}");
-                    Util.GenericFail((ushort)HeaderType.GENERAL, action, stream);
+                    _logger.LogWarning($"Unknown GAMEGUARD action: {action:X4} (ignored, no fail sent - heartbeat)");
 
                     break;
             }
@@ -322,12 +323,11 @@ namespace Gemnet.Network
                     Inventory.Enchant((ushort)HeaderType.INVENTORY, action, packetBody, stream);
                     break;
                 case ActionInventory.WIN_MEDAL:
+                case ActionInventory.WIN_MEDAL_TRAINING:
                     Inventory.WinMedal((ushort)HeaderType.INVENTORY, action, packetBody, stream);
                     break;
                 default:
-                    _logger.LogWarning($"Unknown INVENTORY action: {action:X4}");
-                    Util.GenericFail((ushort)HeaderType.GENERAL, action, stream);
-
+                    _logger.LogWarning($"Unknown INVENTORY action: {action:X4} (ignored, no fail sent)");
                     break;
             }
         }
@@ -397,8 +397,11 @@ namespace Gemnet.Network
                     Query.SelectTeam((ushort)HeaderType.QUERY, action, packetBody, stream);
                     break;
                 default:
-                    _logger.LogWarning($"Unknown QUERY action: {action:X4}");
-                    Util.GenericFail((ushort)HeaderType.GENERAL, action, stream);
+                    // GenericFail is not sent here: it replies with a GENERAL-typed (0x02 30)
+                    // FAIL that the client does not match to its pending QUERY (0x02 40), so
+                    // the query still times out after 30 s. Log the action instead, like the
+                    // GENERAL / INVENTORY defaults.
+                    _logger.LogWarning($"Unknown QUERY action: {action:X4} (ignored, no fail sent)");
                     break;
             }
         }

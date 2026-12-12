@@ -241,7 +241,55 @@ namespace Gemnet.PacketProcessors
         {
             action++;
 
-            byte[] data = { 0x00, 0x31, 0x00, 0x0C, 0xB7, 0x00, 0x5A, 0x03, 0x6A, 0x01, 0x00, 0x00 };
+            // The GemVer0.9 client sends this as INVENTORY/0x8E when an Infinite Training run
+            // ends (client log: "NPC_COUNTING"; its own error text names the call
+            // FUNC_Q_WIN_MEDAL). It blocks on the reply for 30 s with a black screen and, when
+            // none arrives, shows the "FUNC_Q_WIN_MEDAL NULL" ServerErr. Observed request
+            // payload: 2 bytes (37 02) after beating NPC levels 1-4.
+            //
+            // The real reply format is not known. The only captured medal reply in this
+            // codebase (0xB7: 5A 03 6A 01 00 00) carries 6 payload bytes, so the reply is the
+            // request payload followed by zeros up to 6 bytes. That reads sanely under each
+            // plausible layout: (id, count) byte pairs ended by 00 00, uint16 + uint32, or
+            // uint32 + uint16. Medals are not stored; GetCash still reports 0.
+            const int ReplyPayloadSize = 6;
+
+            // Work out the request payload (everything after the 6-byte header), bounded by
+            // the Size field so we never echo bytes from a following packet in the same read.
+            byte[] payload = Array.Empty<byte>();
+            if (body.Length >= 6)
+            {
+                int declaredTotal = (body[2] << 8) | body[3]; // Size = total packet length
+                int payloadLen = declaredTotal - 6;
+                if (payloadLen < 0 || payloadLen > body.Length - 6)
+                    payloadLen = body.Length - 6;             // fall back to what actually arrived
+                payload = new byte[payloadLen];
+                if (payloadLen > 0)
+                    Buffer.BlockCopy(body, 6, payload, 0, payloadLen);
+            }
+
+            Console.WriteLine($"WinMedal request payload ({payload.Length}B): {BitConverter.ToString(payload)}");
+
+            // Zero-pad short payloads (including an empty one, which becomes "no medal").
+            if (payload.Length < ReplyPayloadSize)
+            {
+                byte[] padded = new byte[ReplyPayloadSize];
+                Buffer.BlockCopy(payload, 0, padded, 0, payload.Length);
+                payload = padded;
+            }
+
+            ushort size = (ushort)(6 + payload.Length);
+            byte[] data = new byte[size];
+            data[0] = (byte)(type >> 8);     // Type  (big-endian)
+            data[1] = (byte)(type & 0xFF);
+            data[2] = (byte)(size >> 8);     // Size  (big-endian) = total packet length
+            data[3] = (byte)(size & 0xFF);
+            data[4] = (byte)(action & 0xFF); // Action (little-endian)
+            data[5] = (byte)(action >> 8);
+            Buffer.BlockCopy(payload, 0, data, 6, payload.Length);
+
+            Console.WriteLine($"WinMedal response ({size}B): {BitConverter.ToString(data)}");
+
             _ = ServerHolder.ServerInstance.SendPacket(data, stream);
 
         }
